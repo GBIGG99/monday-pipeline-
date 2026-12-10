@@ -19,7 +19,6 @@ until you Approve `approve_winner`.
 Schedule: `bot/schedules/monday-run.md` — Mondays `15:00` UTC (8:00 AM America/Denver in standard time). Schedules do not auto-fire under `--dev`.
 
 ```bash
-cd monday-pipeline
 npx --yes "@grok/agent-sdk@0.7.7" validate --dir .
 npx --yes "@grok/agent-sdk@0.7.7" info --dir . --json
 npx tsc --noEmit -p .
