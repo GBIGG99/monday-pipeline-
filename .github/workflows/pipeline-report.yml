@@ -1,0 +1,49 @@
+name: Sales pipeline report
+
+on:
+  schedule:
+    - cron: "17 13 * * 1-5"   # weekdays, 13:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: ["src/**", "tests/**", ".github/workflows/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -I -m unittest discover -s tests -v
+
+  report:
+    # Real run: only on the schedule or when you press "Run workflow".
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build report
+        env:
+          MONDAY_API_TOKEN: ${{ secrets.MONDAY_API_TOKEN }}
+          BOARD_ID: ${{ vars.BOARD_ID }}
+          STAGE_COLUMN_ID: ${{ vars.STAGE_COLUMN_ID }}
+          VALUE_COLUMN_ID: ${{ vars.VALUE_COLUMN_ID }}
+          STALE_DAYS: ${{ vars.STALE_DAYS }}
+          CLOSED_STAGES: ${{ vars.CLOSED_STAGES }}
+          WON_STAGES: ${{ vars.WON_STAGES }}
+          STAGE_ORDER: ${{ vars.STAGE_ORDER }}
+          CURRENCY: ${{ vars.CURRENCY }}
+        run: python src/pipeline_report.py > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-report
+          path: reports/latest.md
+          retention-days: 30
