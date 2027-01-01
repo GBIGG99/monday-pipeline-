@@ -18,6 +18,8 @@ until you Approve `approve_winner`.
 
 Schedule: `bot/schedules/monday-run.md` — Mondays `15:00` UTC (8:00 AM America/Denver in standard time). Schedules do not auto-fire under `--dev`.
 
+The Monday job saves a brief and stops before approval. It does not pop an Approve button in your chat, because that scheduled session is not yours. Open the playground, send `status`, and the agent reads the brief with `latest_brief`. Then approve GO, HOLD, or KILL.
+
 ```bash
 npx --yes "@grok/agent-sdk@0.7.7" validate --dir .
 npx --yes "@grok/agent-sdk@0.7.7" info --dir . --json

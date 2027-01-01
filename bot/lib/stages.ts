@@ -63,3 +63,51 @@ export function partitionForRunId(runId: string): string {
 export function deploymentScope(runId: string) {
   return { kind: "deployment" as const, partition: partitionForRunId(runId) };
 }
+
+export const BRIEF_FILE = "00-brief.md";
+export const APPROVAL_FILE = "approval.json";
+export const CLAIM_FILE = "run-claim.json";
+export const CURRENT_RUN_KEY = "monday-pipeline:current-run";
+
+export type RunMeta = {
+  runId: string;
+  status?: string;
+  lastDecision?: ApprovalDecision;
+  briefRevision?: number;
+  updatedAt?: string;
+};
+
+export type ApprovalRecord = {
+  decision?: ApprovalDecision;
+  winnerSummary?: string;
+  rationale?: string;
+  approvedAt?: string;
+  briefRevision?: number;
+  approvedBy?: {
+    authenticator: string;
+    principalId: string;
+    principalType: string;
+    label: string | null;
+  } | null;
+};
+
+export function asObject(value: unknown): Record<string, unknown> | null {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return null;
+}
+
+/** ISO week id in UTC, e.g. 2026-W53. */
+export function isoWeekId(date = new Date()): string {
+  const utc = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+  );
+  const day = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(
+    ((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
+  );
+  return `${utc.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}

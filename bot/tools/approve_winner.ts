@@ -1,7 +1,18 @@
 import { prompt } from "@grok/agent-sdk";
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
-import { approvalKey, runMetaKey } from "../lib/stages.js";
+import {
+  approvalMatchesRevision,
+  currentRevision,
+  readApproval,
+  readMeta,
+} from "../lib/run-state.js";
+import {
+  APPROVAL_FILE,
+  approvalKey,
+  deploymentScope,
+  runMetaKey,
+} from "../lib/stages.js";
 
 /**
  * Seat 10 hard gate. The host parks this call until a human Approves or Denies
@@ -11,6 +22,7 @@ export default defineTool({
   description: prompt`
     Seat 10 gate. Record GO, HOLD, or KILL for a Monday run after Spec Writer finishes.
     This tool requires human approval before it executes.
+    The first decision for the current brief wins. A later chat cannot replace it.
     Builder and Video Director must not run unless decision is GO.
   `,
   needsApproval: true,
@@ -32,6 +44,21 @@ export default defineTool({
     rationale: z.string().min(1).describe("Why GO, HOLD, or KILL"),
   }),
   async execute({ runId, decision, winnerSummary, rationale }, ctx) {
+    const meta = await readMeta(ctx, runId);
+    const briefRevision = currentRevision(meta);
+    const existing = await readApproval(ctx, runId);
+    if (approvalMatchesRevision(existing, briefRevision)) {
+      return {
+        ok: false as const,
+        error: "already_decided",
+        runId,
+        decision: existing.decision,
+        briefRevision,
+        message:
+          "Seat 10 already decided this brief. The earlier GO, HOLD, or KILL stays in place.",
+      };
+    }
+
     const approvedAt = new Date().toISOString();
     const approvedBy = ctx.approvedBy
       ? {
@@ -46,13 +73,35 @@ export default defineTool({
       winnerSummary,
       rationale,
       approvedAt,
+      briefRevision,
       approvedBy,
     };
+
+    const scope = deploymentScope(runId);
+    try {
+      await ctx.host.files.write(APPROVAL_FILE, JSON.stringify(record), {
+        scope,
+        ifMatch: null,
+      });
+    } catch {
+      const winner = await readApproval(ctx, runId);
+      return {
+        ok: false as const,
+        error: "already_decided",
+        runId,
+        decision: winner?.decision ?? null,
+        briefRevision,
+        message:
+          "Seat 10 already decided this brief. The earlier GO, HOLD, or KILL stays in place.",
+      };
+    }
 
     await ctx.host.kv.put(approvalKey(runId), record);
     await ctx.host.kv.put(runMetaKey(runId), {
       runId,
+      status: decision,
       lastDecision: decision,
+      briefRevision,
       updatedAt: approvedAt,
     });
 
@@ -61,6 +110,7 @@ export default defineTool({
       runId,
       decision,
       recorded: true as const,
+      briefRevision,
       approvedAt,
       next:
         decision === "GO"
