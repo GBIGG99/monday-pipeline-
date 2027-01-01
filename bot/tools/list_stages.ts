@@ -2,12 +2,15 @@ import { prompt } from "@grok/agent-sdk";
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import {
+  approvalMatchesRevision,
+  readApproval,
+  readBriefRevision,
+} from "../lib/run-state.js";
+import {
   STAGE_FILES,
   STAGE_IDS,
   RUN_ID_PATTERN,
-  approvalKey,
   deploymentScope,
-  type ApprovalDecision,
 } from "../lib/stages.js";
 
 export default defineTool({
@@ -29,25 +32,21 @@ export default defineTool({
       present: present.has(STAGE_FILES[id]),
     }));
 
-    const raw = await ctx.host.kv.get(approvalKey(runId));
-    const approval =
-      raw && typeof raw === "object" && !Array.isArray(raw)
-        ? (raw as {
-            decision?: ApprovalDecision;
-            rationale?: string;
-            approvedAt?: string;
-          })
-        : null;
+    const revision = await readBriefRevision(ctx, runId);
+    const approval = await readApproval(ctx, runId);
+    const decided = approvalMatchesRevision(approval, revision.revision);
 
     return {
       ok: true as const,
       runId,
+      briefRevision: revision.revision,
       stages,
-      approval: approval?.decision
+      approval: decided
         ? {
             decision: approval.decision,
             rationale: approval.rationale ?? "",
             approvedAt: approval.approvedAt ?? null,
+            briefRevision: approval.briefRevision ?? 1,
           }
         : null,
     };

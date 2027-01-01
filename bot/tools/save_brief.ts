@@ -3,9 +3,11 @@ import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import {
   approvalMatchesRevision,
-  currentRevision,
+  bumpBriefRevision,
   readApproval,
+  readBriefRevision,
   readMeta,
+  writeBriefRevision,
 } from "../lib/run-state.js";
 import {
   APPROVAL_FILE,
@@ -35,12 +37,15 @@ export default defineTool({
       encoding: "utf8",
     });
     const meta = await readMeta(ctx, runId);
+    const current = await readBriefRevision(ctx, runId);
     const changed = previous !== markdown;
-    const briefRevision = !changed
-      ? currentRevision(meta)
-      : previous === undefined
-        ? Math.max(1, meta?.briefRevision ?? 1)
-        : currentRevision(meta) + 1;
+    let briefRevision = current.revision;
+    if (changed && previous !== undefined) {
+      briefRevision = await bumpBriefRevision(ctx, runId);
+    } else if (current.etag === null) {
+      await writeBriefRevision(ctx, runId, briefRevision, null);
+      briefRevision = (await readBriefRevision(ctx, runId)).revision;
+    }
 
     if (changed) {
       await ctx.host.kv.delete(approvalKey(runId));

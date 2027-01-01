@@ -3,8 +3,8 @@ import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import {
   approvalMatchesRevision,
-  currentRevision,
   readApproval,
+  readBriefRevision,
   readMeta,
 } from "../lib/run-state.js";
 import {
@@ -50,7 +50,7 @@ export default defineTool({
 
     const meta = await readMeta(ctx, id);
     const approval = await readApproval(ctx, id);
-    const briefRevision = currentRevision(meta);
+    const briefRevision = (await readBriefRevision(ctx, id)).revision;
     const decided = approvalMatchesRevision(approval, briefRevision);
     const specReady =
       stages.find((s) => s.stage === "spec-writer")?.present === true;

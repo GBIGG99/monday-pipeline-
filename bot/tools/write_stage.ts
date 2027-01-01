@@ -3,8 +3,9 @@ import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import {
   approvalMatchesRevision,
-  currentRevision,
+  bumpBriefRevision,
   readApproval,
+  readBriefRevision,
   readMeta,
 } from "../lib/run-state.js";
 import {
@@ -35,9 +36,8 @@ export default defineTool({
   async execute({ runId, stage, markdown }, ctx) {
     const scope = deploymentScope(runId);
     if ((POST_APPROVAL_STAGES as readonly string[]).includes(stage)) {
-      const meta = await readMeta(ctx, runId);
       const approval = await readApproval(ctx, runId);
-      const revision = currentRevision(meta);
+      const revision = (await readBriefRevision(ctx, runId)).revision;
       const decision = approvalMatchesRevision(approval, revision)
         ? approval.decision
         : null;
@@ -58,14 +58,16 @@ export default defineTool({
         encoding: "utf8",
       });
       if (previous !== undefined && previous !== markdown) {
-        const meta = await readMeta(ctx, runId);
+        const briefRevision = await bumpBriefRevision(ctx, runId);
         await ctx.host.kv.delete(approvalKey(runId));
         await ctx.host.files.remove(APPROVAL_FILE, { scope });
         await ctx.host.files.remove(BRIEF_FILE, { scope });
+        const meta = await readMeta(ctx, runId);
         await ctx.host.kv.put(runMetaKey(runId), {
           runId,
           status: "awaiting_approval",
-          briefRevision: currentRevision(meta) + 1,
+          briefRevision,
+          lastDecision: meta?.lastDecision ?? null,
           updatedAt: new Date().toISOString(),
         });
       }

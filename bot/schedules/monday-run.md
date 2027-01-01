@@ -1,5 +1,6 @@
 ---
 cron: "0 15 * * 1"
+timing: exact
 ---
 
 Start this week's Monday Product Factory run.
