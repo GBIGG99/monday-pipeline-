@@ -2,6 +2,7 @@ import { prompt } from "@grok/agent-sdk";
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import {
+  RUN_ID_PATTERN,
   STAGE_IDS,
   deploymentScope,
   stageFile,
@@ -15,7 +16,7 @@ export default defineTool({
   `,
   effect: "read",
   inputSchema: z.object({
-    runId: z.string().min(1),
+    runId: z.string().regex(RUN_ID_PATTERN),
     stage: z.enum(STAGE_IDS),
   }),
   async execute({ runId, stage }, ctx) {
