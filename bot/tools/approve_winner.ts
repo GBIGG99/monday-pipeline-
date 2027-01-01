@@ -9,6 +9,8 @@ import {
 } from "../lib/run-state.js";
 import {
   APPROVAL_FILE,
+  BRIEF_FILE,
+  RUN_ID_PATTERN,
   approvalKey,
   deploymentScope,
   runMetaKey,
@@ -35,7 +37,7 @@ export default defineTool({
     recorded: false as const,
   }),
   inputSchema: z.object({
-    runId: z.string().min(1),
+    runId: z.string().regex(RUN_ID_PATTERN),
     decision: z.enum(["GO", "HOLD", "KILL"]),
     winnerSummary: z
       .string()
@@ -44,6 +46,21 @@ export default defineTool({
     rationale: z.string().min(1).describe("Why GO, HOLD, or KILL"),
   }),
   async execute({ runId, decision, winnerSummary, rationale }, ctx) {
+    const scope = deploymentScope(runId);
+    const brief = await ctx.host.files.read(BRIEF_FILE, {
+      scope,
+      encoding: "utf8",
+    });
+    if (!brief) {
+      return {
+        ok: false as const,
+        error: "brief_missing",
+        runId,
+        message:
+          "No current brief is saved for this run. Do not approve an older brief.",
+      };
+    }
+
     const meta = await readMeta(ctx, runId);
     const briefRevision = currentRevision(meta);
     const existing = await readApproval(ctx, runId);
@@ -77,7 +94,11 @@ export default defineTool({
       approvedBy,
     };
 
-    const scope = deploymentScope(runId);
+    if (existing?.decision && !approvalMatchesRevision(existing, briefRevision)) {
+      await ctx.host.files.remove(APPROVAL_FILE, { scope });
+      await ctx.host.kv.delete(approvalKey(runId));
+    }
+
     try {
       await ctx.host.files.write(APPROVAL_FILE, JSON.stringify(record), {
         scope,
@@ -85,15 +106,22 @@ export default defineTool({
       });
     } catch {
       const winner = await readApproval(ctx, runId);
-      return {
-        ok: false as const,
-        error: "already_decided",
-        runId,
-        decision: winner?.decision ?? null,
-        briefRevision,
-        message:
-          "Seat 10 already decided this brief. The earlier GO, HOLD, or KILL stays in place.",
-      };
+      if (approvalMatchesRevision(winner, briefRevision)) {
+        return {
+          ok: false as const,
+          error: "already_decided",
+          runId,
+          decision: winner.decision,
+          briefRevision,
+          message:
+            "Seat 10 already decided this brief. The earlier GO, HOLD, or KILL stays in place.",
+        };
+      }
+      await ctx.host.files.remove(APPROVAL_FILE, { scope });
+      await ctx.host.files.write(APPROVAL_FILE, JSON.stringify(record), {
+        scope,
+        ifMatch: null,
+      });
     }
 
     await ctx.host.kv.put(approvalKey(runId), record);

@@ -4,7 +4,7 @@ import * as z from "zod/v4";
 import { readMeta } from "../lib/run-state.js";
 import {
   CLAIM_FILE,
-  CURRENT_RUN_KEY,
+  RUN_ID_PATTERN,
   deploymentScope,
   isoWeekId,
   runMetaKey,
@@ -18,7 +18,7 @@ export default defineTool({
   `,
   effect: "write",
   inputSchema: z.object({
-    runId: z.string().min(1).optional(),
+    runId: z.string().regex(RUN_ID_PATTERN).optional(),
   }),
   async execute({ runId }, ctx) {
     const id = runId ?? isoWeekId();
@@ -26,7 +26,6 @@ export default defineTool({
     const existing = await readMeta(ctx, id);
     const claimedAlready = await ctx.host.files.exists(CLAIM_FILE, { scope });
     if (claimedAlready || existing?.status) {
-      await ctx.host.kv.put(CURRENT_RUN_KEY, id);
       return {
         ok: true as const,
         runId: id,
@@ -43,7 +42,6 @@ export default defineTool({
     try {
       await ctx.host.files.write(CLAIM_FILE, claim, { scope, ifMatch: null });
     } catch {
-      await ctx.host.kv.put(CURRENT_RUN_KEY, id);
       const meta = await readMeta(ctx, id);
       return {
         ok: true as const,
@@ -61,7 +59,6 @@ export default defineTool({
       briefRevision: existing?.briefRevision ?? 0,
       updatedAt: now,
     });
-    await ctx.host.kv.put(CURRENT_RUN_KEY, id);
     return {
       ok: true as const,
       runId: id,

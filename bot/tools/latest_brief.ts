@@ -1,5 +1,5 @@
 import { prompt } from "@grok/agent-sdk";
-import { defineTool, type ToolContext } from "@grok/agent-sdk/tools";
+import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import {
   approvalMatchesRevision,
@@ -9,28 +9,19 @@ import {
 } from "../lib/run-state.js";
 import {
   BRIEF_FILE,
-  CURRENT_RUN_KEY,
+  RUN_ID_PATTERN,
   STAGE_FILES,
   STAGE_IDS,
   deploymentScope,
   isoWeekId,
 } from "../lib/stages.js";
 
-async function resolveRunId(
-  requested: string | undefined,
-  ctx: ToolContext,
-): Promise<string> {
-  if (requested) return requested;
-  const stored = await ctx.host.kv.get(CURRENT_RUN_KEY);
-  if (typeof stored === "string" && stored.length > 0) return stored;
-  return isoWeekId();
-}
-
 export default defineTool({
   description: prompt`
     Read the saved Monday brief, stage presence, and seat-10 approval.
     Call this at the start of every playground chat before doing other work.
-    With no runId, this uses the run the Monday job claimed, then the current ISO week.
+    With no runId, this reads the current ISO week only. A caller cannot
+    retarget that default by writing another run id.
     Scheduled Monday runs are not visible in the human's session list, so this
     is how seat 10 sees results and the approval request.
   `,
@@ -38,12 +29,12 @@ export default defineTool({
   inputSchema: z.object({
     runId: z
       .string()
-      .min(1)
+      .regex(RUN_ID_PATTERN)
       .optional()
-      .describe("Defaults to the claimed run, then the current ISO week"),
+      .describe("Defaults to the current ISO week, YYYY-Www"),
   }),
   async execute({ runId }, ctx) {
-    const id = await resolveRunId(runId, ctx);
+    const id = runId ?? isoWeekId();
     const scope = deploymentScope(id);
     const brief = await ctx.host.files.read(BRIEF_FILE, {
       scope,

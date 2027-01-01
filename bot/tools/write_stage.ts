@@ -9,9 +9,10 @@ import {
 } from "../lib/run-state.js";
 import {
   APPROVAL_FILE,
-  CURRENT_RUN_KEY,
+  BRIEF_FILE,
   POST_APPROVAL_STAGES,
   STAGE_IDS,
+  RUN_ID_PATTERN,
   approvalKey,
   deploymentScope,
   runMetaKey,
@@ -27,7 +28,7 @@ export default defineTool({
   `,
   effect: "idempotent",
   inputSchema: z.object({
-    runId: z.string().min(1).describe("ISO week or explicit run id, e.g. 2026-W50"),
+    runId: z.string().regex(RUN_ID_PATTERN).describe("ISO week id, e.g. 2026-W50"),
     stage: z.enum(STAGE_IDS),
     markdown: z.string().min(1).describe("Full markdown body for this stage"),
   }),
@@ -60,6 +61,7 @@ export default defineTool({
         const meta = await readMeta(ctx, runId);
         await ctx.host.kv.delete(approvalKey(runId));
         await ctx.host.files.remove(APPROVAL_FILE, { scope });
+        await ctx.host.files.remove(BRIEF_FILE, { scope });
         await ctx.host.kv.put(runMetaKey(runId), {
           runId,
           status: "awaiting_approval",
@@ -71,7 +73,6 @@ export default defineTool({
 
     const path = stageFile(stage as StageId);
     await ctx.host.files.write(path, markdown, { scope });
-    await ctx.host.kv.put(CURRENT_RUN_KEY, runId);
 
     return {
       ok: true as const,

@@ -10,7 +10,7 @@ import {
 import {
   APPROVAL_FILE,
   BRIEF_FILE,
-  CURRENT_RUN_KEY,
+  RUN_ID_PATTERN,
   approvalKey,
   deploymentScope,
   runMetaKey,
@@ -25,7 +25,7 @@ export default defineTool({
   `,
   effect: "idempotent",
   inputSchema: z.object({
-    runId: z.string().min(1),
+    runId: z.string().regex(RUN_ID_PATTERN),
     markdown: z.string().min(1),
   }),
   async execute({ runId, markdown }, ctx) {
@@ -35,25 +35,24 @@ export default defineTool({
       encoding: "utf8",
     });
     const meta = await readMeta(ctx, runId);
-    const approval = await readApproval(ctx, runId);
     const changed = previous !== markdown;
     const briefRevision = !changed
       ? currentRevision(meta)
       : previous === undefined
-        ? 1
+        ? Math.max(1, meta?.briefRevision ?? 1)
         : currentRevision(meta) + 1;
 
     await ctx.host.files.write(BRIEF_FILE, markdown, { scope });
-    await ctx.host.kv.put(CURRENT_RUN_KEY, runId);
 
-    if (changed && approval?.decision) {
+    if (changed) {
       await ctx.host.kv.delete(approvalKey(runId));
       await ctx.host.files.remove(APPROVAL_FILE, { scope });
     }
 
+    const latestApproval = changed ? null : await readApproval(ctx, runId);
     const decided =
-      !changed && approvalMatchesRevision(approval, briefRevision)
-        ? approval.decision
+      !changed && approvalMatchesRevision(latestApproval, briefRevision)
+        ? latestApproval.decision
         : null;
     const status = decided ?? "awaiting_approval";
     await ctx.host.kv.put(runMetaKey(runId), {
@@ -70,7 +69,7 @@ export default defineTool({
       path: BRIEF_FILE,
       status,
       briefRevision,
-      approvalCleared: Boolean(changed && approval?.decision),
+      approvalCleared: changed,
       bytes: markdown.length,
     };
   },

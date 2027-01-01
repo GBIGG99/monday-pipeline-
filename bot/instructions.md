@@ -34,8 +34,9 @@ show this week's results.
 
 ## Run id
 
-Pick a `runId` for each Monday batch: `YYYY-Www` (ISO week) unless the
-human names one. Reuse the same `runId` for every stage in that batch.
+Use the current ISO week as `runId`: `YYYY-Www`. Reuse that same
+`runId` for every stage in the batch. Do not invent another id.
+`latest_brief` with no `runId` always reads this week.
 
 ## Pipeline order (strict)
 

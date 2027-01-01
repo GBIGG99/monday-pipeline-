@@ -4,6 +4,7 @@ import * as z from "zod/v4";
 import {
   STAGE_FILES,
   STAGE_IDS,
+  RUN_ID_PATTERN,
   approvalKey,
   deploymentScope,
   type ApprovalDecision,
@@ -15,7 +16,7 @@ export default defineTool({
   `,
   effect: "read",
   inputSchema: z.object({
-    runId: z.string().min(1),
+    runId: z.string().regex(RUN_ID_PATTERN),
   }),
   async execute({ runId }, ctx) {
     const scope = deploymentScope(runId);

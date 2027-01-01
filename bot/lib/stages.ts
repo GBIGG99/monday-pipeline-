@@ -67,7 +67,11 @@ export function deploymentScope(runId: string) {
 export const BRIEF_FILE = "00-brief.md";
 export const APPROVAL_FILE = "approval.json";
 export const CLAIM_FILE = "run-claim.json";
-export const CURRENT_RUN_KEY = "monday-pipeline:current-run";
+export const RUN_ID_PATTERN = /^\d{4}-W\d{2}$/;
+
+export function isIsoWeekId(runId: string): boolean {
+  return RUN_ID_PATTERN.test(runId);
+}
 
 export type RunMeta = {
   runId: string;

@@ -4,7 +4,7 @@ cron: "0 15 * * 1"
 
 Start this week's Monday Product Factory run.
 
-1. Create runId as the current ISO week (YYYY-Www).
+1. Create runId as the current ISO week (YYYY-Www). Do not use any other id.
 2. Call start_run for that runId. If it returns alreadyStarted, resume with list_stages from the first missing stage and do not start a second pipeline.
 3. Call list_stages for that runId. If stages already exist, resume from the first missing stage.
 4. Run the pipeline in order: scout → pain-miner → competitor-mapper → behavior-reverser → strategy-lead → ceo → spec-writer.
