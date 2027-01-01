@@ -63,6 +63,7 @@ export default defineTool({
 
     const meta = await readMeta(ctx, runId);
     const briefRevision = currentRevision(meta);
+    const briefAtStart = brief;
     const existing = await readApproval(ctx, runId);
     if (approvalMatchesRevision(existing, briefRevision)) {
       return {
@@ -104,7 +105,7 @@ export default defineTool({
         scope,
         ifMatch: null,
       });
-    } catch {
+    } catch (error) {
       const winner = await readApproval(ctx, runId);
       if (approvalMatchesRevision(winner, briefRevision)) {
         return {
@@ -117,11 +118,34 @@ export default defineTool({
             "Seat 10 already decided this brief. The earlier GO, HOLD, or KILL stays in place.",
         };
       }
+      if (!(await ctx.host.files.exists(APPROVAL_FILE, { scope }))) {
+        throw error;
+      }
       await ctx.host.files.remove(APPROVAL_FILE, { scope });
       await ctx.host.files.write(APPROVAL_FILE, JSON.stringify(record), {
         scope,
         ifMatch: null,
       });
+    }
+
+    const metaAfter = await readMeta(ctx, runId);
+    const briefAfter = await ctx.host.files.read(BRIEF_FILE, {
+      scope,
+      encoding: "utf8",
+    });
+    if (
+      currentRevision(metaAfter) !== briefRevision ||
+      briefAfter !== briefAtStart
+    ) {
+      await ctx.host.files.remove(APPROVAL_FILE, { scope });
+      await ctx.host.kv.delete(approvalKey(runId));
+      return {
+        ok: false as const,
+        error: "brief_changed",
+        runId,
+        message:
+          "The brief changed while this decision was being recorded. Ask seat 10 to approve the current brief.",
+      };
     }
 
     await ctx.host.kv.put(approvalKey(runId), record);

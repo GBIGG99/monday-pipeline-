@@ -42,12 +42,19 @@ export default defineTool({
         ? Math.max(1, meta?.briefRevision ?? 1)
         : currentRevision(meta) + 1;
 
-    await ctx.host.files.write(BRIEF_FILE, markdown, { scope });
-
     if (changed) {
       await ctx.host.kv.delete(approvalKey(runId));
       await ctx.host.files.remove(APPROVAL_FILE, { scope });
+      await ctx.host.kv.put(runMetaKey(runId), {
+        runId,
+        status: "awaiting_approval",
+        briefRevision,
+        lastDecision: meta?.lastDecision ?? null,
+        updatedAt: new Date().toISOString(),
+      });
     }
+
+    await ctx.host.files.write(BRIEF_FILE, markdown, { scope });
 
     const latestApproval = changed ? null : await readApproval(ctx, runId);
     const decided =
@@ -55,13 +62,15 @@ export default defineTool({
         ? latestApproval.decision
         : null;
     const status = decided ?? "awaiting_approval";
-    await ctx.host.kv.put(runMetaKey(runId), {
-      runId,
-      status,
-      briefRevision,
-      lastDecision: decided ?? meta?.lastDecision ?? null,
-      updatedAt: new Date().toISOString(),
-    });
+    if (!changed) {
+      await ctx.host.kv.put(runMetaKey(runId), {
+        runId,
+        status,
+        briefRevision,
+        lastDecision: decided ?? meta?.lastDecision ?? null,
+        updatedAt: new Date().toISOString(),
+      });
+    }
 
     return {
       ok: true as const,

@@ -25,46 +25,42 @@ export default defineTool({
     const scope = deploymentScope(id);
     const existing = await readMeta(ctx, id);
     const claimedAlready = await ctx.host.files.exists(CLAIM_FILE, { scope });
-    if (claimedAlready || existing?.status) {
-      return {
-        ok: true as const,
-        runId: id,
-        claimed: false as const,
-        alreadyStarted: true as const,
-        status: existing?.status ?? "running",
-      };
-    }
 
-    const claim = JSON.stringify({
-      runId: id,
-      startedAt: new Date().toISOString(),
-    });
-    try {
-      await ctx.host.files.write(CLAIM_FILE, claim, { scope, ifMatch: null });
-    } catch {
-      const meta = await readMeta(ctx, id);
+    if (existing?.status) {
       return {
         ok: true as const,
         runId: id,
         claimed: false as const,
         alreadyStarted: true as const,
-        status: meta?.status ?? "running",
+        status: existing.status,
       };
     }
 
     const now = new Date().toISOString();
+    if (!claimedAlready) {
+      const claim = JSON.stringify({ runId: id, startedAt: now });
+      try {
+        await ctx.host.files.write(CLAIM_FILE, claim, { scope, ifMatch: null });
+      } catch (error) {
+        const raced = await ctx.host.files.exists(CLAIM_FILE, { scope });
+        if (!raced) throw error;
+      }
+    }
+
     await ctx.host.kv.put(runMetaKey(id), {
       runId: id,
       status: "running",
       briefRevision: existing?.briefRevision ?? 0,
       updatedAt: now,
     });
+
+    const claimedNow = await readMeta(ctx, id);
     return {
       ok: true as const,
       runId: id,
-      claimed: true as const,
-      alreadyStarted: false as const,
-      status: "running",
+      claimed: !claimedAlready,
+      alreadyStarted: claimedAlready,
+      status: claimedNow?.status ?? "running",
     };
   },
 });
