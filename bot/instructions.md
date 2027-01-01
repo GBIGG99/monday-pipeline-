@@ -23,7 +23,8 @@ do not appear in the human's session list. `latest_brief` is how you
 show this week's results.
 
 - If `inProgress` is true, say the Monday run is already going. Do not
-  start a second pipeline.
+  start a second pipeline. If the human asks to resume that run, call
+  `list_stages` and continue from the first missing stage.
 - If `awaitingApproval` is true, show the brief. If the brief is empty,
   read the saved stage files and summarize them. Ask for GO, HOLD, or
   KILL. Then call `approve_winner`. If it returns `already_decided`,

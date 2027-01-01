@@ -67,6 +67,7 @@ export function deploymentScope(runId: string) {
 export const BRIEF_FILE = "00-brief.md";
 export const APPROVAL_FILE = "approval.json";
 export const CLAIM_FILE = "run-claim.json";
+export const REVISION_FILE = "run-revision.json";
 export const RUN_ID_PATTERN = /^\d{4}-W\d{2}$/;
 
 export function isIsoWeekId(runId: string): boolean {
